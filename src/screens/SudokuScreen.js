@@ -359,14 +359,6 @@ export default function SudokuScreen({ navigation }) {
             </View>
         </View>
 
-        <View style={styles.scoreBar}>
-            <Text style={styles.scoreLabel}>PUAN</Text>
-            <View style={styles.scoreValueContainer}>
-                <Ionicons name="trophy" size={16} color={THEME.gold} style={{marginRight:5}} />
-                <Text style={styles.scoreValue}>{score}</Text>
-            </View>
-        </View>
-
         <View style={[styles.boardContainer, (isDailyCompleted || isPaused) && {opacity: 0.1}]}> 
             {board.map((row, r) => (
             <View key={r} style={styles.row}>

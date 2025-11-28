@@ -3,13 +3,15 @@
     "name": "yimGame",
     "slug": "yimGame",
     "version": "1.0.0",
+    "privacy": "public",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "yimgame",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.ynstli.yimGame"
     },
     "android": {
       "adaptiveIcon": {
@@ -19,7 +21,8 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.ynstli.yimGame"
     },
     "web": {
       "output": "static",
@@ -49,6 +52,12 @@
       "eas": {
         "projectId": "a96c698d-63e9-4055-9919-e8f73773253c"
       }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/a96c698d-63e9-4055-9919-e8f73773253c"
     }
   }
 }

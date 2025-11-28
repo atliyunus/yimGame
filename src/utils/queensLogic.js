@@ -1,39 +1,36 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
 
-// --- 1. PUANLAMA AYARLARI ---
+// --- 1. PUANLAMA ---
 const RULES = {
-  KOLAY: { basePoints: 500, targetTime: 120 }, // 2 dk hedef
-  ORTA:  { basePoints: 1000, targetTime: 240 }, // 4 dk hedef
-  ZOR:   { basePoints: 1500, targetTime: 360 }  // 6 dk hedef
+  KOLAY: { basePoints: 500, targetTime: 120 },
+  ORTA:  { basePoints: 1000, targetTime: 240 },
+  ZOR:   { basePoints: 1500, targetTime: 360 } 
 };
 
-// --- 2. PUAN HESAPLAMA ---
 export const calculateQueensScore = (difficulty, timeSeconds) => {
     const level = difficulty ? difficulty.toUpperCase() : 'ORTA';
     const settings = RULES[level] || RULES.ORTA;
-    
-    // Süre 0 ise 1 al (Bölme hatası olmasın)
     const safeTime = timeSeconds > 0 ? timeSeconds : 1;
     let score = settings.basePoints;
 
     if (safeTime < settings.targetTime) {
-        // Hedef süreden hızlıysa saniye başına bonus
         const bonus = (settings.targetTime - safeTime) * 2; 
         score += bonus;
     } else {
-        // Hedef süre aşıldıysa ceza (Max %50 düşer)
         const penalty = (safeTime - settings.targetTime) * 1;
         const maxPenalty = settings.basePoints / 2;
         score -= Math.min(penalty, maxPenalty);
     }
-
     return Math.floor(Math.max(0, score));
 };
 
-// --- 3. HATA KONTROLÜ (Oyunun Kuralları) ---
+// --- 2. HATA VE BİTİŞ KONTROLÜ (GÜNCELLENDİ) ---
 export const getQueensErrors = (grid, regions, size) => {
-    if (!grid || !regions) return { rows: [], cols: [], regions: [], touching: [], isComplete: false };
+    // Grid henüz yüklenmediyse boş dön
+    if (!grid || !regions || grid.length === 0) {
+        return { rows: [], cols: [], regions: [], touching: [], isComplete: false };
+    }
 
     const newErrors = { rows: [], cols: [], regions: [], touching: [] };
     let queenCount = 0;
@@ -42,9 +39,12 @@ export const getQueensErrors = (grid, regions, size) => {
     for (let i = 0; i < size; i++) {
         let rQ = [], cQ = [];
         for (let j = 0; j < size; j++) {
-            if (grid[i][j] === 1) rQ.push(`${i}-${j}`);
+            // Sadece '1' (Kraliçe) olanları say. 2 (X) veya 3 (Auto-X) sayma.
+            if (grid[i][j] === 1) {
+                rQ.push(`${i}-${j}`);
+                queenCount++; // Toplam kraliçe sayısını artır
+            }
             if (grid[j][i] === 1) cQ.push(`${j}-${i}`);
-            if (grid[i][j] === 1) queenCount++;
         }
         if (rQ.length > 1) newErrors.rows.push(...rQ);
         if (cQ.length > 1) newErrors.cols.push(...cQ);
@@ -65,7 +65,7 @@ export const getQueensErrors = (grid, regions, size) => {
         if (q.length > 1) newErrors.regions.push(...q); 
     });
 
-    // C. TEMAS KONTROLÜ (Çapraz Dahil)
+    // C. TEMAS KONTROLÜ (8 Yön - Çapraz Dahil)
     for (let r = 0; r < size; r++) {
         for (let c = 0; c < size; c++) {
             if (grid[r][c] === 1) {
@@ -89,13 +89,18 @@ export const getQueensErrors = (grid, regions, size) => {
                       newErrors.regions.length > 0 || 
                       newErrors.touching.length > 0;
     
-    // Her satır/sütun/bölge için tam olarak 1 Queen (Toplam Queen = size)
+    // KURAL: Hata yok VE Kraliçe sayısı oyun boyutuna (size) eşit.
     const isComplete = !hasErrors && queenCount === size;
+
+    // Konsola basarak kontrol edebilirsin (Metro terminalinde görünür)
+    if (queenCount === size || hasErrors) {
+        console.log(`Queen Status -> Count: ${queenCount}/${size}, Errors: ${hasErrors}, Complete: ${isComplete}`);
+    }
 
     return { ...newErrors, isComplete };
 };
 
-// --- 4. KİMLİK KONTROLÜ ---
+// --- 3. KİMLİK ---
 export const checkUserIdentity = async () => {
     try {
         let userId = await AsyncStorage.getItem('user_id');
@@ -104,7 +109,5 @@ export const checkUserIdentity = async () => {
             await AsyncStorage.setItem('user_id', userId);
         }
         return userId;
-    } catch (e) {
-        return 'guest-' + Date.now();
-    }
+    } catch (e) { return 'guest'; }
 };

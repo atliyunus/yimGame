@@ -14,7 +14,6 @@ const MOCK_FRIENDS = [
 ];
 
 export default function LeaderboardScreen({ route, navigation }) {
-    // route.params.game ile hangi oyundan geldiğimizi anlıyoruz (Örn: 'Tango' veya 'Sudoku')
     const { game } = route.params || { game: 'Genel' };
     
     const [activeTab, setActiveTab] = useState('general'); // 'general' | 'friends'
@@ -34,7 +33,7 @@ export default function LeaderboardScreen({ route, navigation }) {
 
         // Genel Sıralama (Local Storage'dan gelen veriler)
         try {
-            const storageKey = `leaderboard_${game.toLowerCase()}`; // leaderboard_tango
+            const storageKey = `leaderboard_${game.toLowerCase()}`;
             const json = await AsyncStorage.getItem(storageKey);
             let records = json ? JSON.parse(json) : [];
 

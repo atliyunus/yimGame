@@ -3,15 +3,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BlurView } from 'expo-blur';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
-  AppState,
-  Dimensions,
-  PanResponder,
-  StatusBar,
-  StyleSheet, Text,
-  TouchableOpacity,
-  View
+    ActivityIndicator,
+    Alert,
+    Dimensions,
+    PanResponder,
+    StatusBar,
+    StyleSheet, Text,
+    TouchableOpacity,
+    View
 } from 'react-native';
 
 // Importlar
@@ -42,12 +41,11 @@ export default function QueensScreen({ navigation }) {
   const [size, setSize] = useState(6);
   const [regions, setRegions] = useState([]); 
   const [userGrid, setUserGrid] = useState([]); 
-  const [solvedGrid, setSolvedGrid] = useState([]);
+  const [solvedGrid, setSolvedGrid] = useState([]); // Çözüm anahtarı (gerekirse kontrol için)
   
   const [timer, setTimer] = useState(0);
   const [difficulty, setDifficulty] = useState('KOLAY');
   
-  // Oyun Durumları
   const [isCompleted, setIsCompleted] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [score, setScore] = useState(0);
@@ -69,22 +67,11 @@ export default function QueensScreen({ navigation }) {
     return () => clearInterval(interval);
   }, [isCompleted, isLoading, userGrid]);
 
-  // --- OTOMATİK KAYIT (APP BACKGROUND) ---
-  const appState = useRef(AppState.currentState);
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', nextAppState => {
-      if (appState.current === 'active' && nextAppState.match(/inactive|background/)) {
-        if (!isCompleted && userGrid.length > 0) saveGameData();
-      }
-      appState.current = nextAppState;
-    });
-    return () => subscription.remove();
-  }, [userGrid, timer, isCompleted]);
-
-  // --- HATA VE BİTİŞ KONTROLÜ ---
+  // --- HATA VE BİTİŞ KONTROLÜ (GÜNCELLENDİ) ---
   useEffect(() => { 
+      // Grid ve Bölgeler yüklendiyse ve oyun bitmediyse kontrol et
       if (!isLoading && !isCompleted && userGrid.length > 0 && regions.length > 0) {
-          // Logic dosyasından kontrol et
+          
           const result = getQueensErrors(userGrid, regions, size);
           
           setErrors({
@@ -94,12 +81,15 @@ export default function QueensScreen({ navigation }) {
               touching: result.touching
           });
 
-          // Eğer tamamlandıysa
+          // Eğer logic "Tamam" derse oyunu bitir
           if (result.isComplete) {
               handleWin();
+          } else {
+              // Ara kayıt (Her hamlede)
+              saveGameData();
           }
       }
-  }, [userGrid]);
+  }, [userGrid, regions, size, isLoading, isCompleted]); // Bağımlılıklar eklendi
 
   // --- GÜNLÜK OYUN YÖNETİMİ ---
   const getDailyCycleID = () => {
@@ -118,7 +108,6 @@ export default function QueensScreen({ navigation }) {
       
       if (savedData) {
         const parsed = JSON.parse(savedData);
-        // Gün değişmişse veya veri bozuksa yeni oyun
         if (parsed.cycleID !== todayID || !parsed.userGrid || parsed.userGrid.length === 0) {
             startDailyGame(todayID);
         } else {
@@ -132,9 +121,6 @@ export default function QueensScreen({ navigation }) {
           if (parsed.isCompleted) {
               setScore(parsed.score || 0);
               setIsCompleted(true);
-          } else {
-              setScore(0);
-              setIsCompleted(false);
           }
           setIsLoading(false);
         }
@@ -147,7 +133,7 @@ export default function QueensScreen({ navigation }) {
   const startDailyGame = (cycleID) => {
     setIsLoading(true);
     setTimeout(() => {
-        const data = generateQueens(null, cycleID); // Zorluğu otomatik seçer
+        const data = generateQueens(null, cycleID);
         setRegions(data.regions);
         setSolvedGrid(data.solvedGrid);
         setSize(data.size);
@@ -169,44 +155,30 @@ export default function QueensScreen({ navigation }) {
   };
 
   const handleWin = async () => {
-      // 1. Puan Hesapla
       const calculatedScore = calculateQueensScore(difficulty, timer);
       setScore(calculatedScore);
       setIsCompleted(true);
 
-      // 2. Durumu Kaydet
       await saveGameData(currentCycleID, regions, solvedGrid, size, difficulty, userGrid, timer, true, calculatedScore);
-      
-      // 3. Global Puan Güncelle
       await updateUserScore(calculatedScore);
 
-      // 4. Leaderboard'a Ekle
       try {
           const nickname = await AsyncStorage.getItem('user_nickname') || 'Misafir';
           const userID = await checkUserIdentity();
-          
           const newScore = { 
-              id: Date.now(), 
-              user_id: userID,
-              name: nickname, 
-              score: calculatedScore, 
-              time: formatTime(timer), 
-              rawTime: timer, 
-              difficulty: difficulty, 
-              date: new Date().toLocaleDateString() 
+              id: Date.now(), user_id: userID, name: nickname, score: calculatedScore, 
+              time: formatTime(timer), rawTime: timer, difficulty: difficulty, date: new Date().toLocaleDateString() 
           };
-          
           const existing = await AsyncStorage.getItem('leaderboard_queen');
           let scores = existing ? JSON.parse(existing) : [];
           scores.push(newScore);
-          scores.sort((a, b) => b.score - a.score); // Puana göre sırala
+          scores.sort((a, b) => b.score - a.score);
           if(scores.length > 50) scores = scores.slice(0, 50);
-          
           await AsyncStorage.setItem('leaderboard_queen', JSON.stringify(scores));
       } catch(e) { console.log(e); }
   };
 
-  // --- DOKUNMATİK YÖNETİMİ ---
+  // --- DOKUNMATİK VE GÖRÜNTÜ ---
   const lastModifiedRef = useRef(null);
 
   const panResponder = useMemo(() => PanResponder.create({
@@ -236,16 +208,17 @@ export default function QueensScreen({ navigation }) {
     const currentVal = userGrid[row][col];
 
     if (isTap) {
-        // Döngü: Boş(0) -> X(2) -> Queen(1) -> Boş(0)
+        // 0 -> 2(X) -> 1(Queen) -> 0
+        // Auto-X (3) ise Queen(1) yap.
         let nextVal = 0;
         if (currentVal === 0) nextVal = 2;      
-        else if (currentVal === 2) nextVal = 1; 
+        else if (currentVal === 2 || currentVal === 3) nextVal = 1; 
         else nextVal = 0;                       
         
         updateCell(row, col, nextVal);
         lastModifiedRef.current = cellKey;
     } else {
-        // Sürüklerken sadece boş yerlere X(2) koy
+        // Sürükle: Sadece boş yerleri X yap
         if (currentVal === 0) {
             updateCell(row, col, 2);
             lastModifiedRef.current = cellKey;
@@ -254,9 +227,53 @@ export default function QueensScreen({ navigation }) {
   };
 
   const updateCell = (r, c, val) => {
-      const newGrid = userGrid.map(row => [...row]);
+      let newGrid = userGrid.map(row => [...row]);
       newGrid[r][c] = val;
+      
+      // Auto-X Hesapla
+      newGrid = recalculateAutoXs(newGrid);
       setUserGrid(newGrid);
+  };
+
+  const recalculateAutoXs = (grid) => {
+      // 1. Önce tüm eski 3'leri 0 yap
+      const cleanGrid = grid.map(row => row.map(cell => (cell === 3 ? 0 : cell)));
+      const finalGrid = cleanGrid.map(row => [...row]);
+
+      // 2. Queen'leri bul
+      const queens = [];
+      for(let r=0; r<size; r++){
+          for(let c=0; c<size; c++){
+              if(cleanGrid[r][c] === 1) queens.push({r, c});
+          }
+      }
+
+      // 3. Queen etrafını 3 yap
+      queens.forEach(q => {
+          // Satır/Sütun
+          for(let i=0; i<size; i++) {
+              if(finalGrid[q.r][i] === 0) finalGrid[q.r][i] = 3;
+              if(finalGrid[i][q.c] === 0) finalGrid[i][q.c] = 3;
+          }
+          // Komşular
+          for(let i=-1; i<=1; i++){
+              for(let j=-1; j<=1; j++){
+                  const nr = q.r + i;
+                  const nc = q.c + j;
+                  if(nr>=0 && nr<size && nc>=0 && nc<size && finalGrid[nr][nc] === 0) {
+                      finalGrid[nr][nc] = 3;
+                  }
+              }
+          }
+          // Bölge (Opsiyonel ama yardımcı olur)
+          if(regions.length > 0) {
+              const qReg = regions[q.r][q.c];
+              for(let r=0; r<size; r++) for(let c=0; c<size; c++) {
+                  if(regions[r][c] === qReg && finalGrid[r][c] === 0) finalGrid[r][c] = 3;
+              }
+          }
+      });
+      return finalGrid;
   };
 
   const formatTime = (s) => `${Math.floor(s/60)<10?'0':''}${Math.floor(s/60)}:${s%60<10?'0':''}${s%60}`;
@@ -273,7 +290,8 @@ export default function QueensScreen({ navigation }) {
 
       let content = null;
       if (val === 1) content = <Text style={{fontSize: CELL_SIZE*0.6}}>👑</Text>;
-      if (val === 2) content = <Ionicons name="close" size={CELL_SIZE*0.5} color="#888" />;
+      // 2 (Manual) ve 3 (Auto) için X göster
+      if (val === 2 || val === 3) content = <Ionicons name="close" size={CELL_SIZE*0.5} color={val===3 ? "#9CA3AF" : "#6B7280"} />;
 
       return (
           <View 
@@ -283,7 +301,7 @@ export default function QueensScreen({ navigation }) {
                 { 
                     width: CELL_SIZE, height: CELL_SIZE, 
                     backgroundColor: isError ? ERROR_COLOR : bgColor,
-                    borderColor: isError ? '#B91C1C' : 'rgba(0,0,0,0.05)'
+                    borderColor: isError ? '#B91C1C' : '#CBD5E1'
                 }
             ]}
             pointerEvents="none" 
@@ -301,39 +319,19 @@ export default function QueensScreen({ navigation }) {
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor={THEME.bg} />
       
-      {/* HEADER */}
       <View style={styles.header}>
-        {/* SOL KISIM: Başlık ve Zorluk */}
         <View>
             <Text style={styles.title}>Queen</Text>
             <View style={styles.badge}><Text style={styles.badgeText}>{difficulty}</Text></View>
         </View>
-
-        {/* SAĞ KISIM: Süre ve Puan (Yan Yana) */}
         <View style={styles.statsContainer}>
             <View style={styles.statBox}>
                 <Ionicons name="time" size={16} color="#555"/>
                 <Text style={styles.statText}>{formatTime(timer)}</Text>
             </View>
-            <View style={[styles.statBox, {backgroundColor: '#FFFBEB', marginLeft: 8}]}>
-                <Ionicons name="trophy" size={16} color={THEME.gold}/>
-                <Text style={[styles.statText, {color: '#B45309'}]}>
-                    {/* DÜZELTME: Oyun bitmemişse 0, bitmişse gerçek skor */}
-                    {isCompleted ? score : 0}
-                </Text>
-            </View>
         </View>
       </View>
 
-      <View style={styles.scoreBar}>
-          <Text style={styles.scoreLabel}>PUAN</Text>
-          <Text style={styles.scoreValue}>
-              {/* DÜZELTME: Burada da sadece bitince puan göster */}
-              {isCompleted ? score : 0}
-          </Text>
-      </View>
-
-      {/* OYUN ALANI */}
       <View style={styles.boardContainer}>
          <View 
             style={{ width: BOARD_SIZE, height: BOARD_SIZE }}
@@ -347,7 +345,6 @@ export default function QueensScreen({ navigation }) {
          </View>
       </View>
 
-      {/* KONTROLLER */}
       <View style={styles.controls}>
         <TouchableOpacity style={styles.resetBtn} onPress={() => {
              Alert.alert("Sıfırla", "Baştan başlamak istiyor musun?", [
@@ -361,7 +358,6 @@ export default function QueensScreen({ navigation }) {
       </View>
       <Text style={styles.hint}>Dokun: X / 👑 • Sürükle: X Koy</Text>
 
-      {/* --- MODAL (ÖZET EKRANI) --- */}
       {isCompleted && (
         <BlurView intensity={30} tint="light" style={styles.overlayContainer}>
             <View style={[styles.modalContent, {borderTopWidth:5, borderTopColor:THEME.gold}]}>
@@ -369,7 +365,6 @@ export default function QueensScreen({ navigation }) {
                 <Text style={styles.modalTitle}>Mükemmel!</Text>
                 <Text style={styles.modalSubtitle}>Kraliçeler yerlerine ulaştı.</Text>
                 
-                {/* DETAY KARTI */}
                 <View style={styles.resultCard}>
                     <View style={styles.resultItem}>
                         <Text style={styles.resultLabel}>ZORLUK</Text>
@@ -382,15 +377,12 @@ export default function QueensScreen({ navigation }) {
                     </View>
                 </View>
 
-                {/* BÜYÜK SKOR */}
                 <Text style={styles.scoreLabelMini}>TOPLAM PUAN</Text>
                 <Text style={styles.modalScore}>{score}</Text>
 
-                {/* BUTONLAR */}
                 <View style={styles.modalActions}>
                     <TouchableOpacity 
                         style={[styles.modalBtn, {backgroundColor: THEME.primary}]} 
-                        // Önemli: Leaderboard'a 'Queen' parametresiyle git
                         onPress={()=>navigation.navigate('Leaderboard', { game: 'Queen' })}>
                         <Ionicons name="trophy-outline" size={20} color="#FFF" style={{marginRight:5}} />
                         <Text style={styles.modalBtnText}>Sıralama</Text>
@@ -406,7 +398,6 @@ export default function QueensScreen({ navigation }) {
             </View>
         </BlurView>
       )}
-
     </View>
   );
 }
@@ -415,7 +406,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: THEME.bg, paddingTop: 50, alignItems: 'center' },
   center: { flex: 1, justifyContent: 'center' },
   
-  header: { width: BOARD_SIZE, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 25 },
+  header: { width: BOARD_SIZE, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 },
   title: { fontSize: 32, fontWeight: '800', color: THEME.textDark },
   badge: { backgroundColor: THEME.surface, paddingVertical: 4, paddingHorizontal: 8, borderRadius: 6, alignSelf: 'flex-start', marginTop:4, borderWidth:1, borderColor:'#E5E7EB' },
   badgeText: { fontSize: 12, fontWeight: 'bold', color: THEME.textLight },
@@ -424,10 +415,6 @@ const styles = StyleSheet.create({
   statBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFF', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 12, borderWidth:1, borderColor:'#E5E7EB' },
   statText: { marginLeft: 5, fontWeight: 'bold', fontFamily: 'monospace', fontSize: 16, color: THEME.textDark },
   
-  scoreBar: { width: BOARD_SIZE, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#F8F9FD', paddingVertical: 8, paddingHorizontal: 15, borderRadius: 12, marginBottom: 20, borderWidth: 1, borderColor: '#E5E7EB' },
-  scoreLabel: { fontSize: 12, fontWeight: 'bold', color: '#64748B', letterSpacing: 1 },
-  scoreValue: { fontSize: 18, fontWeight: 'bold', color: '#1E293B', fontFamily: 'monospace' },
-
   boardContainer: { 
       borderWidth: 2, borderColor: '#333', borderRadius: 8, overflow: 'hidden',
       backgroundColor: '#FFF', shadowColor: "#000", shadowOffset: {width:0, height:4}, shadowOpacity:0.1, shadowRadius:5, elevation:5
